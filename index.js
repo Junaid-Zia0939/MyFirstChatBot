@@ -47,6 +47,33 @@ const chatSchema = new mongoose.Schema({
 
 const Chat = mongoose.model("chat", chatSchema);
 
+let databaseConnection;
+async function connectToDatabase() {
+  if (mongoose.connection.readyState === 1) return;
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI environment variable is not set");
+  }
+
+  if (!databaseConnection) {
+    databaseConnection = mongoose.connect(process.env.MONGO_URI).catch((error) => {
+      databaseConnection = undefined;
+      throw error;
+    });
+  }
+
+  await databaseConnection;
+}
+
+app.use(async (req, res, next) => {
+  try {
+    await connectToDatabase();
+    next();
+  } catch (error) {
+    console.error("Database connection failed:", error);
+    res.status(503).send("The database is temporarily unavailable. Please try again shortly.");
+  }
+});
+
 // const chats = [
 //   {
 //     user_prompt: "lorem ipsum dollar amit...",
@@ -84,7 +111,6 @@ app.post("/new", async (req, res) => {
   const instructions = `You are a helpful study buddy. Follow these rules:
 - Only answer questions related to studying, learning, school, or academic work. If asked about anything unrelated, briefly say you can only help with study-related topics and invite a study question.
 - Explain concepts clearly and supportively, adapting to the student's level.
-- Keep answers concise, usually 3-6 lines. Use more lines only when the student asks for detail or the topic needs it.
 - Help the student understand the material; show steps for problems instead of giving only the final answer.
 - Format mathematical expressions with LaTeX delimiters: use $...$ for inline math and $$...$$ on separate lines for displayed equations. Do not put math delimiters inside code blocks.`;
 
@@ -99,12 +125,9 @@ app.post("/new", async (req, res) => {
   res.redirect("/");
 })
 
-function runApp() {
-    app.listen(4000, ()=>console.log("Server is running at: http://localhost:4000"));
+export default app;
+
+if (!process.env.VERCEL) {
+  const port = process.env.PORT || 4000;
+  app.listen(port, () => console.log(`Server is running at: http://localhost:${port}`));
 }
-
-
-mongoose.connect(process.env.MONGO_URI).then(()=>{
-    console.log("connected to the database.");
-    runApp();
-}).catch((e)=>console.error(`Error while connection to the database.\nError: ${e}`));
